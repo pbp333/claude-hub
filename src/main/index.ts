@@ -1,6 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle } from 'electron'
+import { createSocket } from 'node:dgram'
 import { watch, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { networkInterfaces } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { clampStep, MAX_STEPS, parseStepsInput, stepName } from '../shared/steps'
@@ -644,6 +647,7 @@ app.whenReady().then(async () => {
   registerIpc()
   buildMenu()
   watchConfig()
+  primeLocalNetworkAccess()
 
   // Start the hook server before any window exists, so no session can spawn without it.
   const saved = store
@@ -656,6 +660,39 @@ app.whenReady().then(async () => {
 
   if (DEV) await runDevAids()
 })
+
+/**
+ * macOS only shows the Local Network prompt when the app's own process touches the LAN.
+ * Sessions reach it through child processes (ssh, curl), which never trigger the prompt,
+ * so they fail with "No route to host". Touch the LAN from here, with one mDNS-sized packet
+ * and one TCP connect to the first address of each private subnet (usually the router), so
+ * Hub gets the prompt and appears in Settings → Local Network.
+ */
+function primeLocalNetworkAccess(): void {
+  if (process.platform !== 'darwin' || DEV) return
+  const sock = createSocket('udp4')
+  const closeSock = (): void => {
+    try {
+      sock.close()
+    } catch {
+      // already closed
+    }
+  }
+  sock.on('error', closeSock)
+  sock.send(Buffer.alloc(12), 5353, '224.0.0.251', closeSock)
+
+  for (const addrs of Object.values(networkInterfaces())) {
+    for (const a of addrs ?? []) {
+      if (a.family !== 'IPv4' || a.internal || !/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(a.address)) continue
+      const gateway = a.address.replace(/\.\d+$/, '.1')
+      if (gateway === a.address) continue
+      const conn = connect({ host: gateway, port: 80 })
+      conn.setTimeout(2000, () => conn.destroy())
+      conn.on('error', () => conn.destroy())
+      conn.on('connect', () => conn.destroy())
+    }
+  }
+}
 
 /** Dev aids for testing without clicking through the UI; see the README. Unpackaged builds only. */
 async function runDevAids(): Promise<void> {

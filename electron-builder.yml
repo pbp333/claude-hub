@@ -1,5 +1,10 @@
-appId: com.pbp333.claudehub
+# Was com.pbp333.claudehub. Renamed while debugging Local Network access: macOS had an
+# undecided entry for the old ID. The real fix is the afterPack UUID patch below; the new ID
+# just gave a clean entry and is kept so existing installs don't mix the two.
+appId: com.pbp333.claudehub.app
 productName: Claude Hub
+# Gives Hub's executables their own Mach-O UUIDs; see the script for why (Local Network).
+afterPack: scripts/after-pack.js
 directories:
   output: dist
 files:
@@ -23,8 +28,16 @@ mac:
   target:
     - target: dmg
       arch: [x64, arm64]
-  # Unsigned: no Apple Developer ID. macOS asks for right-click → Open the first time.
-  identity: null
+  # No identity set on purpose: electron-builder signs with the certificate named in CSC_NAME
+  # (or a Developer ID it finds) and falls back to an ad-hoc signature when there is none.
+  # A stable signature is optional but nicer: ad-hoc builds change identity on every build.
+  # It was not the cause of the missing Local Network prompt (see afterPack). Local build:
+  #   CSC_NAME="Claude Hub Dev" npm run install:mac
+  # Releases: set a Developer ID here and add hardenedRuntime + notarize.
+  # Without this key macOS never shows the Local Network prompt and silently
+  # denies LAN access (ssh to a Pi, dev servers) for sessions run inside Hub.
+  extendInfo:
+    NSLocalNetworkUsageDescription: Claude Hub sessions need local network access (ssh, local dev servers).
 win:
   target:
     - target: nsis
