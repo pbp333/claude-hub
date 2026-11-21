@@ -6,6 +6,17 @@ It hosts the real `claude` CLI in terminals and never calls the Claude API itsel
 
 > Claude Hub is an independent project. It is not made by, affiliated with, or endorsed by Anthropic. "Claude" and "Claude Code" are Anthropic's names for their products.
 
+## Install on your Mac
+
+```sh
+npm install
+npm run install:mac   # builds for this Mac (Intel or Apple Silicon) and copies it to /Applications
+```
+
+Then open **Claude Hub** from Spotlight, Launchpad or the Applications folder, and keep it in the Dock if you like. Run the same command again to update after pulling changes (quit the app first). The installed app and `npm run dev` share the same data (`~/Library/Application Support/Claude Hub`), so sessions, tags and settings carry over.
+
+The build isn't signed with an Apple Developer ID. A copy you build yourself opens normally; a `.dmg` from `npm run dist:mac` downloaded on another Mac needs right-click → Open the first time.
+
 ## Run from source
 
 ```sh

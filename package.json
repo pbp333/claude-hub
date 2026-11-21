@@ -25,6 +25,7 @@
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
     "dist:mac": "npm run build && electron-builder --mac",
+    "install:mac": "node scripts/install-mac.js",
     "dist:win": "npm run build && electron-builder --win",
     "postinstall": "node node_modules/electron/install.js && node scripts/fix-node-pty.js"
   },
