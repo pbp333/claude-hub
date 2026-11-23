@@ -36,7 +36,6 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
   const project = useProject()
   const [name, setName] = useState('')
   const [kind, setKind] = useState<SessionKind>('claude')
-  const [steps, setSteps] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -46,8 +45,7 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     let id: string
     try {
-      const list = parseStepsInput(steps)
-      id = await window.hub.createSession({ projectId: project.id, name, kind, steps: list.length ? list : undefined })
+      id = await window.hub.createSession({ projectId: project.id, name, kind })
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
@@ -76,10 +74,6 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
             <option value="claude">Claude Code</option>
             <option value="shell">Plain shell</option>
           </select>
-        </label>
-        <label>
-          Steps (optional)
-          <StepsInput value={steps} onChange={setSteps} />
         </label>
         {error && <div className="form-error">{error}</div>}
         <div className="actions">
