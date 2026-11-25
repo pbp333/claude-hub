@@ -65,6 +65,14 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
   const [draft, setDraft] = useState<Draft>()
   // Bumped each time a file's models are set, so comment boxes are placed after them.
   const [modelVersion, setModelVersion] = useState(0)
+  const [listOpen, setListOpen] = useState(true)
+  const [, rerender] = useState(0)
+  const maximized = api.isMaximized()
+  const toggleMaximize = () => {
+    if (api.isMaximized()) api.exitMaximized()
+    else api.maximize()
+    rerender((n) => n + 1)
+  }
   const ref = useRef<HTMLDivElement>(null)
   const [stops, setStops] = useState<Stop[]>()
   const [current, setCurrent] = useState(0)
@@ -93,6 +101,8 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
       automaticLayout: true,
       renderSideBySide: true,
       glyphMargin: true,
+      // Stay side by side in a moderately narrow pane; Monaco's default flips to inline at 900px.
+      renderSideBySideInlineBreakpoint: 560,
       readOnly: true,
       originalEditable: false,
       minimap: { enabled: false },
@@ -244,12 +254,16 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
   if (!stops.length) return <div className="panel-empty">No changes.</div>
   return (
     <div className="walkthrough" tabIndex={0} onKeyDown={onKeyDown}>
+      {listOpen && (
       <ol className="walkthrough-stops">
         {stops.map((s, i) => (
           <li key={s.file.path}>
             <button className={i === current ? 'active' : ''} onClick={() => setCurrent(i)} title={s.file.path}>
               <span className={`git-mark git-${s.file.status}`}>{s.file.status}</span>
-              <bdi>{s.file.path}</bdi>
+              <span className="stop-name">
+                <strong>{fileName(s.file.path)}</strong>
+                <bdi className="stop-dir">{s.file.path.slice(0, s.file.path.length - fileName(s.file.path).length)}</bdi>
+              </span>
               {comments.some((c) => c.path === s.file.path) && (
                 <span className="comment-count">{comments.filter((c) => c.path === s.file.path).length}</span>
               )}
@@ -257,6 +271,7 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
           </li>
         ))}
       </ol>
+      )}
       <div className="walkthrough-main">
         {walkthrough?.summary && current === 0 && <div className="walkthrough-summary">{walkthrough.summary}</div>}
         <div className="walkthrough-note">
@@ -266,6 +281,14 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
           {stop?.layer && <span className="walkthrough-tag">{stop.layer}</span>}
           {stop?.risk && stop.risk !== 'low' && <span className={`walkthrough-tag risk-${stop.risk}`}>{stop.risk} risk</span>}{' '}
           {stop?.note || (stop?.extra ? 'Not covered by Claude\'s notes.' : '')}
+          <span className="walkthrough-buttons">
+            <button onClick={() => setListOpen((o) => !o)} title="Show or hide the file list">
+              {listOpen ? 'Hide files' : 'Files'}
+            </button>
+            <button onClick={toggleMaximize} title="Give the walkthrough the whole window">
+              {maximized ? 'Restore' : 'Expand'}
+            </button>
+          </span>
         </div>
         {comments.length > 0 && (
           <div className="walkthrough-toolbar">

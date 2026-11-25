@@ -1217,3 +1217,46 @@ pre.code {
   font-size: 11px;
   opacity: 0.8;
 }
+.walkthrough-stops {
+  width: 230px;
+}
+.walkthrough-stops .stop-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.walkthrough-stops .stop-name strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.walkthrough-stops .stop-dir {
+  opacity: 0.55;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Keeps the end of a long folder path visible, where it differs most. */
+  direction: rtl;
+  text-align: left;
+}
+.walkthrough-buttons {
+  float: right;
+  display: inline-flex;
+  gap: 4px;
+}
+.walkthrough-buttons button {
+  font-size: 11px;
+}
+/* A long summary or note scrolls instead of squeezing the diff. */
+.walkthrough-summary,
+.walkthrough-note {
+  max-height: 18vh;
+  overflow-y: auto;
+  flex: none;
+}
+.walkthrough-stops {
+  width: 210px;
+}

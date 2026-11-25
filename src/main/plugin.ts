@@ -80,9 +80,14 @@ Arguments: "$ARGUMENTS".
 
 ## 2. Understand the change
 
-- Read \`git diff --stat\` for the shape, then the diff itself, and the code around it where the diff alone
-  doesn't tell you what a file does or who calls it.
+- Read \`git diff --stat\` for the shape, then READ THE DIFF ITSELF (\`git diff\`, \`git show <sha>\`, or
+  \`gh pr diff\`), file by file for a big change, and the code around it where the diff alone doesn't tell
+  you what a file does or who calls it. A commit message or the file stat is not enough: notes written
+  from them alone only restate the message and miss what actually changed. Do not call
+  \`set_walkthrough\` before you have read the changes you are explaining.
 - Take the intent from what exists: the PR description, commit messages, the conversation. Don't invent a reason.
+  For a file you have read, say what you saw; use "Probably" only for the reason behind a change that
+  nothing states.
 
 ## 3. Order the stops
 
