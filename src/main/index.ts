@@ -31,15 +31,20 @@ interface SavedWindow {
   bounds?: Rectangle
 }
 
+/** Dev aids (CLAUDE_HUB_* env vars, the dev server URL) work only in unpackaged builds. */
+const DEV = !app.isPackaged
+const env = (name: string) => (DEV ? process.env[name] : undefined)
+
+// Dev aid: a separate data folder, so test runs never touch real sessions. Set before the
+// single-instance lock below, which lives in that folder: a test run can then start while
+// the installed app is open.
+if (env('CLAUDE_HUB_USER_DATA')) app.setPath('userData', env('CLAUDE_HUB_USER_DATA')!)
+
 // Only one copy of the app runs: a second launch just focuses it (see 'second-instance').
 if (!app.requestSingleInstanceLock()) {
   app.quit()
   process.exit(0)
 }
-
-/** Dev aids (CLAUDE_HUB_* env vars, the dev server URL) work only in unpackaged builds. */
-const DEV = !app.isPackaged
-const env = (name: string) => (DEV ? process.env[name] : undefined)
 
 const windows = new Map<number, HubWindow>()
 let manager: SessionManager
@@ -51,8 +56,6 @@ let lastWindows: SavedWindow[] | undefined
 /** Kept referenced: a garbage-collected Notification loses its click handler. */
 const notifications = new Set<Notification>()
 
-// Dev aid: a separate data folder, so test runs never touch real sessions.
-if (env('CLAUDE_HUB_USER_DATA')) app.setPath('userData', env('CLAUDE_HUB_USER_DATA')!)
 const store = new JsonStore(join(app.getPath('userData'), 'data'))
 
 const devServerUrl = env('ELECTRON_RENDERER_URL')
