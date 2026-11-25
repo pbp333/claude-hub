@@ -66,7 +66,7 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
         </p>
         <label>
           Name (optional)
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Defaults to the folder name" autoFocus />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Defaults to "${kind} 1", "${kind} 2", …`} autoFocus />
         </label>
         <label>
           Run

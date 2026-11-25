@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { cleanSteps, clampStep, progressLabel } from '../shared/steps'
+import { nextSessionName } from '../shared/sessionNames'
 import { needsAttention } from '../shared/tags'
 import { buildWalkthrough, parseWalkthroughArgs, type Walkthrough } from '../shared/walkthrough'
 import type {
@@ -178,11 +179,11 @@ export class SessionManager {
     if (!existsSync(project.path)) throw new Error(`Folder not found: ${project.path}`)
     const cwd = opts.cwd && isInside(project.path, opts.cwd) && existsSync(opts.cwd) ? opts.cwd : project.path
     const now = new Date().toISOString()
-    const count = this.sessions.filter((s) => s.projectId === project.id && !s.archived).length
+    const open = this.sessions.filter((s) => s.projectId === project.id && !s.archived).map((s) => s.name)
     const session: Session = {
       id: randomUUID(),
       projectId: project.id,
-      name: opts.name?.trim() || (count ? `${project.name} ${count + 1}` : project.name),
+      name: opts.name?.trim() || nextSessionName(opts.kind, open),
       kind: opts.kind,
       cwd,
       repos: [],
