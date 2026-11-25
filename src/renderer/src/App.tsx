@@ -14,6 +14,7 @@ import { FileTree } from './components/FileTree'
 import { KindIcon, Sidebar } from './components/Sidebar'
 import { TerminalPanel } from './components/TerminalPanel'
 import { TranscriptPanel } from './components/TranscriptPanel'
+import { WalkthroughPanel } from './components/WalkthroughPanel'
 import { Welcome } from './components/Welcome'
 import { ATTENTION_LABEL, attentionKind } from '../../shared/tags'
 import { getSession, useProject, useSession, useUi } from './store'
@@ -27,6 +28,7 @@ import {
   openTranscript,
   retryPendingSession,
   saveLayout,
+  showWalkthrough,
   setWorkspaceApi
 } from './workspace'
 
@@ -34,7 +36,8 @@ const components: Record<string, React.FunctionComponent<IDockviewPanelProps>> =
   terminal: TerminalPanel as React.FunctionComponent<IDockviewPanelProps>,
   editor: EditorPanel as React.FunctionComponent<IDockviewPanelProps>,
   diff: DiffPanel as React.FunctionComponent<IDockviewPanelProps>,
-  transcript: TranscriptPanel as React.FunctionComponent<IDockviewPanelProps>
+  transcript: TranscriptPanel as React.FunctionComponent<IDockviewPanelProps>,
+  walkthrough: WalkthroughPanel as React.FunctionComponent<IDockviewPanelProps>
 }
 
 function Watermark() {
@@ -132,6 +135,8 @@ function handleCommand(cmd: UiCommand): void {
       return openFile(cmd.path, { line: cmd.line, column: cmd.column })
     case 'rename':
       return ui.openDialog({ type: 'rename', sessionId: cmd.sessionId })
+    case 'openWalkthrough':
+      return showWalkthrough(cmd.sessionId, cmd.walkthrough)
   }
 }
 

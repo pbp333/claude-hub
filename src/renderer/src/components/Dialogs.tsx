@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { parseStepsInput, stepName, stepsInputText } from '../../../shared/steps'
 import { needsAttention } from '../../../shared/tags'
-import type { SessionKind } from '../../../shared/types'
+import type { DiffSource, SessionKind } from '../../../shared/types'
 import { errorMessage } from '../errors'
 import { getSession, useProject, useSession, useUi } from '../store'
-import { closeActivePanel, openFile, openSession } from '../workspace'
+import { closeActivePanel, openFile, openSession, openWalkthrough } from '../workspace'
 
 function Modal({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   useEffect(() => {
@@ -228,6 +228,21 @@ export function commandItems(): PaletteItem[] {
       )
       steps.forEach((_, i) =>
         items.push({ label: `Go to step ${i + 1}: ${stepName(steps, i)}`, detail: session.name, run: () => window.hub.goToStep(session.id, i) })
+      )
+    }
+    for (const repo of session.repos) {
+      const open = (source: DiffSource) => () => openWalkthrough(repo.path, source, session.id)
+      items.push(
+        { label: `Show changes (${repo.name})`, detail: 'uncommitted', run: open({ kind: 'worktree' }) },
+        { label: `Show last commit (${repo.name})`, detail: 'walkthrough', run: open({ kind: 'commit', sha: 'HEAD' }) },
+        {
+          label: `Show branch changes (${repo.name})`,
+          detail: 'vs the default branch, like a PR',
+          run: async () => {
+            const base = await window.hub.defaultBranch(repo.path)
+            if (base) openWalkthrough(repo.path, { kind: 'range', base, head: 'HEAD' }, session.id)
+          }
+        }
       )
     }
     for (const repo of session.repos)

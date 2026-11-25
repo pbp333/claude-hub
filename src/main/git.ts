@@ -1,7 +1,8 @@
 import { existsSync, type Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import type { GitStatus, PrCondition, PrInfo } from '../shared/types'
-import { run as runCommand } from './env'
+import { readdir, readFile } from 'node:fs/promises'
+import type { DiffContent, DiffFile, DiffSource, DiffStatus, GitStatus, PrCondition, PrInfo } from '../shared/types'
+import { run as runCommand } from './env.ts'
+import { resolveInside } from './files.ts'
 
 /**
  * Settings forced on every git (and gh, which runs git) call. A repo's own .git/config can
@@ -119,6 +120,107 @@ export async function headContent(path: string): Promise<string> {
   // repo still find the file (slicing off `git rev-parse --show-toplevel` did not).
   const r = await run('git', ['show', `HEAD:./${path.slice(cut + 1)}`], path.slice(0, cut) || '/', 10000)
   return r.ok ? r.stdout : ''
+}
+
+/** A ref or sha from the UI. Never starts with "-", so it can't be read as a git option. */
+const SAFE_REV = /^[A-Za-z0-9_][A-Za-z0-9_./~^@{}-]{0,199}$/
+
+async function verifyRev(repo: string, rev: string): Promise<string> {
+  if (!SAFE_REV.test(rev)) throw new Error('Not a valid commit or branch name')
+  const r = await run('git', ['rev-parse', '--verify', '--end-of-options', `${rev}^{commit}`], repo, 5000)
+  if (!r.ok) throw new Error(`Unknown commit or branch: ${rev}`)
+  return r.stdout.trim()
+}
+
+/** The two sides of a source as git revs; `modified` undefined means the working tree. */
+async function sides(repo: string, source: DiffSource): Promise<{ original: string; modified?: string }> {
+  if (source.kind === 'worktree') return { original: await verifyRev(repo, 'HEAD') }
+  if (source.kind === 'commit') {
+    const sha = await verifyRev(repo, source.sha)
+    const parent = await run('git', ['rev-parse', '--verify', '--end-of-options', `${sha}^{commit}^`], repo, 5000)
+    // A root commit has no parent: compare against the empty tree.
+    return { original: parent.ok ? parent.stdout.trim() : '4b825dc642cb6eb9a060e54bf8d69288fbee4904', modified: sha }
+  }
+  // Like a PR: changes since the branches parted, not everything that differs between their tips.
+  const base = await verifyRev(repo, source.base)
+  const head = await verifyRev(repo, source.head)
+  const mb = await run('git', ['merge-base', base, head], repo, 10000)
+  return { original: mb.ok && mb.stdout.trim() ? mb.stdout.trim() : base, modified: head }
+}
+
+/** The branch a repo's work is normally merged into: origin's default, else main or master. */
+export async function defaultBranch(repo: string): Promise<string | undefined> {
+  const head = await run('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], repo, 5000)
+  if (head.ok && head.stdout.trim()) return head.stdout.trim()
+  for (const name of ['main', 'master']) {
+    const r = await run('git', ['rev-parse', '--verify', '--quiet', `${name}^{commit}`], repo, 5000)
+    if (r.ok) return name
+  }
+  return undefined
+}
+
+/** Parses `git diff --name-status -z`: "M\0path\0", renames as "R100\0old\0new\0". */
+export function parseNameStatus(out: string): DiffFile[] {
+  const parts = out.split('\0')
+  const files: DiffFile[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const code = parts[i]
+    if (!code) continue
+    const kind = code[0]
+    if (kind === 'R' || kind === 'C') {
+      const [oldPath, path] = [parts[i + 1], parts[i + 2]]
+      i += 2
+      if (path) files.push({ path, oldPath, status: kind === 'R' ? 'R' : 'A' })
+    } else {
+      const path = parts[++i]
+      if (path) files.push({ path, status: (kind === 'A' || kind === 'D' ? kind : 'M') as DiffStatus })
+    }
+  }
+  return files
+}
+
+/** Changed files of a diff, sorted by path. For the working tree this includes untracked files. */
+export async function diffFiles(repo: string, source: DiffSource): Promise<DiffFile[]> {
+  const { original, modified } = await sides(repo, source)
+  const args = ['diff', '--name-status', '-z', '-M', '--no-ext-diff', '--no-color', original]
+  if (modified) args.push(modified)
+  args.push('--')
+  const r = await run('git', args, repo, 20000)
+  if (!r.ok) throw new Error(r.stderr.trim() || 'git diff failed')
+  const files = parseNameStatus(r.stdout)
+  if (source.kind === 'worktree') {
+    const u = await run('git', ['ls-files', '--others', '--exclude-standard', '-z'], repo, 10000)
+    for (const path of u.ok ? u.stdout.split('\0') : []) if (path) files.push({ path, status: 'A' })
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+const MAX_DIFF_BYTES = 5 * 1024 * 1024
+
+async function showAt(repo: string, rev: string, path: string): Promise<string | undefined> {
+  const r = await run('git', ['show', `${rev}:${path}`], repo, 10000)
+  return r.ok ? r.stdout : undefined
+}
+
+/** Both sides of one file of a diff. A missing side (added or deleted file) is ''. */
+export async function diffContent(repo: string, source: DiffSource, file: DiffFile): Promise<DiffContent> {
+  const { original, modified } = await sides(repo, source)
+  const before = file.status === 'A' ? undefined : await showAt(repo, original, file.oldPath ?? file.path)
+  let after: string | undefined
+  if (file.status !== 'D') {
+    if (modified) after = await showAt(repo, modified, file.path)
+    else {
+      try {
+        // A symlink in the repo must not lead the read outside it.
+        const abs = await resolveInside(`${repo}/${file.path}`, [repo])
+        after = abs ? (await readFile(abs)).subarray(0, MAX_DIFF_BYTES + 1).toString('utf8') : undefined
+      } catch {
+        after = undefined
+      }
+    }
+  }
+  const binary = [before, after].some((c) => c !== undefined && (c.includes('\0') || c.length > MAX_DIFF_BYTES))
+  return { original: binary ? '' : (before ?? ''), modified: binary ? '' : (after ?? ''), binary }
 }
 
 /**

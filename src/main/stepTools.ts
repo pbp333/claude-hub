@@ -1,3 +1,4 @@
+import { LAYERS, MAX_NOTE as MAX_STOP_NOTE, MAX_STOPS, RISKS } from '../shared/walkthrough.ts'
 import { cleanSteps, clampStep, MAX_STEPS, stepName } from '../shared/steps.ts'
 import type { Session, Tag } from '../shared/types'
 
@@ -48,6 +49,47 @@ export const TOOLS = [
       type: 'object',
       properties: { step: { type: 'integer', minimum: 1 }, note: noteSchema },
       required: ['step'],
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'set_walkthrough',
+    description:
+      'Opens a guided walkthrough of a diff in Claude Hub, so the user can read your changes in a sensible order with a ' +
+      'note on why each file changed. Claude Hub gets the diff from git; you only give the order and the notes. ' +
+      'Order the stops so the story reads top-down: entry points first (API, routes, UI), then services and business logic, ' +
+      'then repositories, database and migrations, external calls, then tests and config. Each note is one or two sentences on ' +
+      'WHY the file changed, not a restatement of the diff; say so plainly when you are inferring the reason. ' +
+      'Without commit/base it shows the uncommitted changes of the repo. Files you leave out are added at the end. ' +
+      'Call it again to replace the walkthrough.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short title, e.g. the PR or feature name' },
+        summary: { type: 'string', description: 'Two or three sentences on what the whole change does and why' },
+        repo: { type: 'string', description: 'Repo folder name or path; needed only when the workspace has several repos' },
+        commit: { type: 'string', description: 'Show this one commit (sha or ref) against its parent' },
+        base: { type: 'string', description: 'Show base..head, e.g. the target branch of a PR (head defaults to HEAD)' },
+        head: { type: 'string', description: 'End of the range; with base' },
+        stops: {
+          type: 'array',
+          maxItems: MAX_STOPS,
+          description: 'Changed files in reading order',
+          items: {
+            type: 'object',
+            properties: {
+              file: { type: 'string', description: 'Path relative to the repo root, as in the diff' },
+              note: { type: 'string', maxLength: MAX_STOP_NOTE, description: 'Why this file changed' },
+              layer: { type: 'string', enum: [...LAYERS] },
+              lines: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2, description: '[start, end] in the new version to look at first' },
+              risk: { type: 'string', enum: [...RISKS], description: 'How carefully the user should read it' }
+            },
+            required: ['file', 'note'],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ['stops'],
       additionalProperties: false
     }
   },
@@ -233,8 +275,8 @@ interface RpcRequest {
  */
 export function handleRpc(
   message: RpcRequest,
-  callTool: (name: string, args: Record<string, unknown>) => ToolResult
-): object | undefined {
+  callTool: (name: string, args: Record<string, unknown>) => ToolResult | Promise<ToolResult>
+): object | Promise<object> | undefined {
   const id = message.id
   if (id === undefined || id === null) return undefined
   const reply = (result: object) => ({ jsonrpc: '2.0', id, result })
@@ -255,8 +297,10 @@ export function handleRpc(
       const name = typeof params.name === 'string' ? params.name : ''
       if (!TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool: ${name}`)
       const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>
+      const answer = (result: ToolResult) => reply({ content: [{ type: 'text', text: result.text }], isError: !!result.isError })
       const result = callTool(name, args)
-      return reply({ content: [{ type: 'text', text: result.text }], isError: !!result.isError })
+      // Tools that look at git answer later; the rest answer at once.
+      return result instanceof Promise ? result.then(answer) : answer(result)
     }
     default:
       return fail(-32601, `Method not found: ${String(message.method)}`)

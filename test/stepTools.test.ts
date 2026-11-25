@@ -65,7 +65,7 @@ test('MCP messages: initialize, list, call, notifications, unknown methods', () 
   assert.equal(init.result.protocolVersion, '2025-03-26')
   assert.equal(handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, call), undefined)
   const list = handleRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, call) as { result: { tools: { name: string }[] } }
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['get_steps', 'set_steps', 'complete_step', 'set_step', 'get_tags', 'set_tags'])
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['get_steps', 'set_steps', 'complete_step', 'set_step', 'set_walkthrough', 'get_tags', 'set_tags'])
   const result = handleRpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_steps' } }, call) as {
     result: { content: { text: string }[] }
   }

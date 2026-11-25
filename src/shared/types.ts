@@ -1,3 +1,5 @@
+import type { Walkthrough } from './walkthrough'
+
 export type AttentionState =
   | 'starting'
   | 'idle'
@@ -254,3 +256,28 @@ export type UiCommand =
   | { type: 'switchSession'; index: number }
   | { type: 'openFile'; path: string; line?: number; column?: number }
   | { type: 'rename'; sessionId: string }
+  /** Claude (set_walkthrough) wants the user to read a diff in a guided order. */
+  | { type: 'openWalkthrough'; sessionId: string; walkthrough: Walkthrough }
+
+/** What a walkthrough compares: pending changes, one commit, or a range of commits. */
+export type DiffSource =
+  | { kind: 'worktree' }
+  | { kind: 'commit'; sha: string }
+  | { kind: 'range'; base: string; head: string }
+
+export type DiffStatus = 'A' | 'M' | 'D' | 'R'
+
+/** One changed file of a diff. Paths are relative to the repo root, with forward slashes. */
+export interface DiffFile {
+  path: string
+  /** Previous path of a renamed file. */
+  oldPath?: string
+  status: DiffStatus
+}
+
+/** Both sides of one changed file; empty for the side that does not exist. */
+export interface DiffContent {
+  original: string
+  modified: string
+  binary: boolean
+}

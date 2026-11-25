@@ -1,4 +1,4 @@
-import type { DirEntry, GitStatus, HistoryItem, HubState, NewSessionOptions, Transcript, TranscriptEntry, UiCommand, WindowInfo } from '../shared/types'
+import type { DiffContent, DiffFile, DiffSource, DirEntry, GitStatus, HistoryItem, HubState, NewSessionOptions, Transcript, TranscriptEntry, UiCommand, WindowInfo } from '../shared/types'
 
 export interface HubApi {
   getState(): Promise<HubState>
@@ -32,6 +32,11 @@ export interface HubApi {
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
   headContent(path: string): Promise<string>
+  /** Changed files of a repo (its root folder) for a walkthrough. */
+  diffFiles(repo: string, source: DiffSource): Promise<DiffFile[]>
+  diffContent(repo: string, source: DiffSource, file: DiffFile): Promise<DiffContent>
+  /** origin's default branch, else main or master; undefined if none. */
+  defaultBranch(repo: string): Promise<string | undefined>
   gitStatus(workspace: string): Promise<GitStatus>
   listFiles(workspace: string): Promise<string[]>
   resolveLinks(cwd: string, candidates: string[]): Promise<{ text: string; path: string }[]>

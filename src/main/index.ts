@@ -1,18 +1,19 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle } from 'electron'
 import { createSocket } from 'node:dgram'
-import { watch, writeFileSync } from 'node:fs'
+import { existsSync, watch, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { clampStep, MAX_STEPS, parseStepsInput, stepName } from '../shared/steps'
 import { effectiveTags } from '../shared/tags'
-import type { NewSessionOptions, Session, UiCommand, WindowInfo } from '../shared/types'
+import type { Walkthrough } from '../shared/walkthrough'
+import type { DiffFile, DiffSource, DiffStatus, NewSessionOptions, Session, UiCommand, WindowInfo } from '../shared/types'
 import { CONFIG_FILES } from './config'
 import { getEnv, loadLoginShellEnv } from './env'
 import { FolderWatcher, isInside, listDir, readText, resolveInside, resolveLinks, writeText } from './files'
-import { gitStatus, headContent, listFiles } from './git'
+import { defaultBranch, diffContent, diffFiles, gitStatus, headContent, listFiles } from './git'
 import { claudeProjectsDir, listHistory, readSubagent, readTranscript } from './history'
 import { isClaudeSessionId } from './hooks'
 import { SessionManager } from './sessions'
@@ -109,6 +110,12 @@ function focusSession(sessionId: string): void {
 }
 
 const host = {
+  openWalkthrough(session: Session, walkthrough: Walkthrough): boolean {
+    const hw = windowFor(session.projectId)
+    if (!hw) return false
+    command({ type: 'openWalkthrough', sessionId: session.id, walkthrough }, hw)
+    return true
+  },
   stateChanged() {
     // Coalesce bursts of hook events into one UI update per frame.
     if (stateTimer) return
@@ -509,6 +516,36 @@ async function allowedPath(path: unknown): Promise<string> {
   return real
 }
 
+/** A folder the UI may read that is the root of a git repo. */
+async function repoPath(path: unknown): Promise<string> {
+  const real = await allowedPath(path)
+  if (!existsSync(`${real}/.git`)) throw new Error('not a git repo')
+  return real
+}
+
+function diffSource(v: unknown): DiffSource {
+  const o = (v ?? {}) as Record<string, unknown>
+  if (o.kind === 'worktree') return { kind: 'worktree' }
+  if (o.kind === 'commit') return { kind: 'commit', sha: str(o.sha, 200) }
+  if (o.kind === 'range') return { kind: 'range', base: str(o.base, 200), head: str(o.head, 200) }
+  throw new IpcError('expected a diff source')
+}
+
+function diffFile(v: unknown): DiffFile {
+  const o = (v ?? {}) as Record<string, unknown>
+  const status = str(o.status, 1)
+  if (!['A', 'M', 'D', 'R'].includes(status)) throw new IpcError('expected a diff status')
+  const clean = (p: string) => {
+    if (p.startsWith('/') || p.split(/[\\/]/).includes('..')) throw new IpcError('expected a path inside the repo')
+    return p
+  }
+  return {
+    path: clean(str(o.path, 4096)),
+    oldPath: o.oldPath === undefined ? undefined : clean(str(o.oldPath, 4096)),
+    status: status as DiffStatus
+  }
+}
+
 function workspacePath(path: unknown): string {
   const p = str(path)
   if (!manager.projects.some((project) => project.path === p)) throw new Error('not an open folder')
@@ -566,6 +603,9 @@ function registerIpc(): void {
   handle('read-file', async (_e, path) => readText(await allowedPath(path)))
   handle('write-file', async (_e, path, content) => writeText(await allowedPath(path), str(content, 50 * 1024 * 1024)))
   handle('head-content', async (_e, path) => headContent(await allowedPath(path)))
+  handle('diff-files', async (_e, repo, source) => diffFiles(await repoPath(repo), diffSource(source)))
+  handle('diff-content', async (_e, repo, source, file) => diffContent(await repoPath(repo), diffSource(source), diffFile(file)))
+  handle('default-branch', async (_e, repo) => defaultBranch(await repoPath(repo)))
   handle('git-status', (_e, workspace) => gitStatus(workspacePath(workspace)))
   handle('list-files', (_e, workspace) => listFiles(workspacePath(workspace)))
   handle('resolve-links', async (_e, cwd, candidates) => {

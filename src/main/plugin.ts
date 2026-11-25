@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MCP_SERVER_NAME } from './stepTools'
+import { MCP_SERVER_NAME } from './stepTools.ts'
 
 /**
  * A small Claude Code plugin the app loads into its sessions (`--plugin-dir`), so its skills
@@ -56,14 +56,78 @@ rules set those).
 Don't set steps or tags for a quick one-shot question.
 `
 
+const WALKTHROUGH_SKILL = `---
+name: walkthrough
+description: Show a diff (uncommitted changes, a commit, a branch or a PR) to the user in Claude Hub as a guided walkthrough, in a sensible reading order with a note on why each file changed. Use when the user asks to walk them through, explain or present changes, a PR or a commit, or says they want to look at what you changed.
+---
+
+This session runs in Claude Hub, which can open a walkthrough: the changed files in the order you
+choose, side by side with their old version, each with your note on why it changed. The user reads
+it and can comment on any line; their comments come back to you as prompts. Claude Hub gets the
+diff from git itself. You only decide the order and write the notes, with the ${MCP_SERVER_NAME}
+\`set_walkthrough\` tool.
+
+## 1. Decide what to show
+
+Arguments: "$ARGUMENTS".
+
+- A commit sha: pass \`commit\`.
+- A branch or PR: pass \`base\` (the branch it targets, e.g. \`origin/main\`); \`head\` defaults to HEAD.
+  For "PR 123" or a PR URL, \`gh pr view 123 --json title,body,baseRefName,headRefName\` gives the target
+  branch and the author's own description. The branch must be checked out.
+- Nothing given: the uncommitted changes if there are any, otherwise the last commit.
+- If the workspace holds several repos, pass \`repo\` (folder name).
+
+## 2. Understand the change
+
+- Read \`git diff --stat\` for the shape, then the diff itself, and the code around it where the diff alone
+  doesn't tell you what a file does or who calls it.
+- Take the intent from what exists: the PR description, commit messages, the conversation. Don't invent a reason.
+
+## 3. Order the stops
+
+Tell the story top-down, so each file is read after the thing that uses it:
+
+1. Entry points: API routes, controllers, handlers, CLI commands, UI screens.
+2. Services and business logic they call.
+3. Repositories and data access, then schema and migrations.
+4. External calls and integrations.
+5. Tests, next to what they cover if there are only a few, otherwise last.
+6. Config, build files, docs. Lockfiles and generated files can be left out; Claude Hub adds anything you
+   skip at the end.
+
+Within a layer, put a file before the files it depends on. If the change is a refactor or a migration, a
+bottom-up order (schema first) can read better; use it and say so in the summary.
+
+## 4. Write the notes
+
+- One or two sentences per file on WHY it changed, not a restatement of the diff ("Adds the endpoint the
+  new screen calls", not "Adds a function getUser").
+- When you are inferring the reason rather than know it, say "Probably" or "Seems to". Never state a
+  reason you made up.
+- Set \`lines\` to the hunk that matters most when the file is large, and \`risk\` to medium or high for
+  the parts that deserve careful reading: auth, data loss, migrations, concurrency, public API changes.
+- \`summary\`: two or three sentences on what the whole change does and why.
+
+## 5. Open it, then step back
+
+Call \`set_walkthrough\` once with all the stops. If it reports skipped files or warnings, fix them and
+call it again. Then tell the user in a sentence or two that it is open. Don't repeat the notes in chat.
+
+When the user's comments arrive, answer them (and change the code if they ask). If the diff changed,
+call \`set_walkthrough\` again so the walkthrough matches.
+`
+
 /** Writes the plugin into `dir` (replacing an older copy) and returns that folder. */
 export function writePlugin(dir: string): string {
   mkdirSync(join(dir, '.claude-plugin'), { recursive: true })
   mkdirSync(join(dir, 'skills', 'steps'), { recursive: true })
+  mkdirSync(join(dir, 'skills', 'walkthrough'), { recursive: true })
   writeFileSync(
     join(dir, '.claude-plugin', 'plugin.json'),
     JSON.stringify({ name: PLUGIN_NAME, version: '1.0.0', description: 'Claude Hub session tools' }, null, 2)
   )
   writeFileSync(join(dir, 'skills', 'steps', 'SKILL.md'), STEPS_SKILL)
+  writeFileSync(join(dir, 'skills', 'walkthrough', 'SKILL.md'), WALKTHROUGH_SKILL)
   return dir
 }

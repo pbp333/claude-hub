@@ -29,7 +29,7 @@ export interface HookHandlers {
   /** Handles a hook event; what it returns is the hook's JSON reply (e.g. context for the prompt). */
   onEvent(event: HookEvent): object | undefined
   /** Runs one of the step tools for the session with this spawn key. */
-  onTool(hubSessionId: string, name: string, args: Record<string, unknown>): ToolResult
+  onTool(hubSessionId: string, name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult>
 }
 
 /**
@@ -134,20 +134,25 @@ export class HookServer {
       res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }))
       return
     }
-    const call = (name: string, args: Record<string, unknown>): ToolResult => {
+    const failed = (err: unknown): ToolResult => ({ text: `Claude Hub couldn't do that: ${(err as Error).message}`, isError: true })
+    const call = (name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> => {
       try {
-        return this.handlers.onTool(key, name, args)
+        const result = this.handlers.onTool(key, name, args)
+        return result instanceof Promise ? result.catch(failed) : result
       } catch (err) {
-        return { text: `Claude Hub couldn't do that: ${(err as Error).message}`, isError: true }
+        return failed(err)
       }
     }
-    const replies = (Array.isArray(message) ? message : [message]).map((m) => handleRpc(m, call)).filter(Boolean)
-    if (!replies.length) {
-      res.writeHead(202).end()
-      return
-    }
-    res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(JSON.stringify(Array.isArray(message) ? replies : replies[0]))
+    const batch = Array.isArray(message)
+    void Promise.all((batch ? message : [message]).map((m) => handleRpc(m, call))).then((all) => {
+      const replies = all.filter(Boolean)
+      if (!replies.length) {
+        res.writeHead(202).end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(batch ? replies : replies[0]))
+    })
   }
 
   /** MCP config passed to `claude --mcp-config`: the step tools, authenticated like the hooks. */

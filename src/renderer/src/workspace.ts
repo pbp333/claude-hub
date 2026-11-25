@@ -1,4 +1,6 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react'
+import type { DiffSource } from '../../shared/types'
+import type { Walkthrough } from '../../shared/walkthrough'
 import { getProject, getSession, useUi } from './store'
 
 let api: DockviewApi | undefined
@@ -75,6 +77,36 @@ export function openFile(path: string, opts: { line?: number; column?: number; d
     params: { path, line: opts.line, column: opts.column },
     position: editorPosition()
   })
+}
+
+/** Opens a walkthrough of a repo's changes, next to the editors. One tab per repo and source. */
+export function openWalkthrough(repo: string, source: DiffSource = { kind: 'worktree' }, sessionId?: string): void {
+  if (!api) return
+  const key = source.kind === 'commit' ? source.sha : source.kind === 'range' ? `${source.base}..${source.head}` : 'worktree'
+  const id = `walkthrough:${repo}:${key}`
+  const existing = api.getPanel(id)
+  if (existing) return existing.api.setActive()
+  api.addPanel({
+    id,
+    component: 'walkthrough',
+    title: `Changes: ${fileName(repo)}`,
+    params: { repo, source, sessionId },
+    position: editorPosition()
+  })
+}
+
+/** Claude's walkthrough of a session's changes. A newer one replaces the open tab's content. */
+export function showWalkthrough(sessionId: string, walkthrough: Walkthrough): void {
+  if (!api) return
+  const id = `walkthrough:session:${sessionId}`
+  const params = { repo: walkthrough.repo, source: walkthrough.source, walkthrough, sessionId }
+  const existing = api.getPanel(id)
+  if (existing) {
+    existing.api.updateParameters(params)
+    existing.api.setTitle(walkthrough.title)
+    return existing.api.setActive()
+  }
+  api.addPanel({ id, component: 'walkthrough', title: walkthrough.title, params, position: editorPosition() })
 }
 
 /** Opens a past Claude conversation in a read-only tab, next to the editors. */

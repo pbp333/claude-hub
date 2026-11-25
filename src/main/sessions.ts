@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { cleanSteps, clampStep, progressLabel } from '../shared/steps'
 import { needsAttention } from '../shared/tags'
+import { buildWalkthrough, parseWalkthroughArgs, type Walkthrough } from '../shared/walkthrough'
 import type {
   AttentionState,
   HubState,
@@ -17,7 +18,7 @@ import { CONFIG_FILES, loadConfig, type LoadedConfig } from './config'
 import { cmdShimCommandLine, getEnv, which } from './env'
 import { isInside } from './files'
 import { claudeProjectsDir, closestConversation, listHistory } from './history'
-import { currentBranch, fetchPr, findRepos, repoFor, toPosix } from './git'
+import { currentBranch, diffFiles, fetchPr, findRepos, repoFor, toPosix } from './git'
 import { HookServer, isClaudeSessionId, shouldNotify, showsDialog, stateForEvent, type HookEvent } from './hooks'
 import { writePlugin } from './plugin'
 import { PtyManager } from './pty'
@@ -40,6 +41,8 @@ export interface Host {
   notify(session: Session, body: string): void
   /** True when the window is focused and this session's tab is the active one. */
   isViewing(sessionId: string): boolean
+  /** Shows a walkthrough in the session's window; false when that window is not open. */
+  openWalkthrough(session: Session, walkthrough: Walkthrough): boolean
 }
 
 const debug = !!process.env.CLAUDE_HUB_DEBUG && !app.isPackaged
@@ -531,9 +534,10 @@ export class SessionManager {
   }
 
   /** The session tools (steps and tags), called by Claude through the hub's MCP server. */
-  private onStepTool(key: string, name: string, args: Record<string, unknown>): ToolResult {
+  private onStepTool(key: string, name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
     const s = this.sessionForKey(key)
     if (!s) return { text: 'This Claude process is no longer managed by Claude Hub.', isError: true }
+    if (name === 'set_walkthrough') return this.setWalkthrough(s, args)
     if (name === 'get_steps') return { text: describeSteps(s) }
     if (name === 'get_tags') return { text: describeTags(this.config.tags, s.tagIds, s.autoTags) }
     if (name === 'set_tags') {
@@ -546,6 +550,47 @@ export class SessionManager {
     if (typeof change === 'string') return { text: change, isError: true }
     this.changeSteps(s.id, change.steps, change.currentStep, 'claude', change.note)
     return { text: change.text }
+  }
+
+  /** The repo a walkthrough is about: the one named, else the session's only repo. */
+  private async walkthroughRepo(s: Session, wanted: string | undefined): Promise<string | { error: string }> {
+    const repos = await findRepos(s.cwd)
+    if (!repos.length) return { error: 'No git repo found in this workspace.' }
+    const root = toPosix(s.cwd).replace(/\/$/, '')
+    const label = (r: string) => (r === root ? basename(r) : r.slice(root.length + 1))
+    if (wanted) {
+      const w = toPosix(wanted).replace(/\/$/, '').replace(/^\.\//, '')
+      const hit = repos.find((r) => r === w || label(r) === w || basename(r) === w)
+      return hit ?? { error: `Unknown repo "${wanted}". Repos here: ${repos.map(label).join(', ')}.` }
+    }
+    if (repos.length === 1) return repos[0]
+    const mine = s.repos.filter((r) => repos.includes(r.path))
+    if (mine.length === 1) return mine[0].path
+    return { error: `This workspace has several repos; pass "repo": one of ${repos.map(label).join(', ')}.` }
+  }
+
+  /** set_walkthrough: checks Claude's stops against the real diff and opens them in the window. */
+  private async setWalkthrough(s: Session, args: Record<string, unknown>): Promise<ToolResult> {
+    const input = parseWalkthroughArgs(args)
+    if (typeof input === 'string') return { text: input, isError: true }
+    const repo = await this.walkthroughRepo(s, input.repo)
+    if (typeof repo !== 'string') return { text: repo.error, isError: true }
+    let files
+    try {
+      files = await diffFiles(repo, input.source)
+    } catch (err) {
+      return { text: (err as Error).message, isError: true }
+    }
+    if (!files.length) return { text: 'There are no changes to show for that diff.', isError: true }
+    const { walkthrough, warnings } = buildWalkthrough(input, files, repo)
+    const shown = this.host.openWalkthrough(s, walkthrough)
+    const lines = [
+      shown
+        ? `Walkthrough opened in Claude Hub: ${walkthrough.stops.length} files.`
+        : 'The workspace window is not open, so the walkthrough was not shown. Ask the user to open it and call this again.',
+      ...warnings
+    ]
+    return { text: lines.join('\n'), isError: !shown }
   }
 
   /**
