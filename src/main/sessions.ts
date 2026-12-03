@@ -370,6 +370,11 @@ export class SessionManager {
     let file: string
     let args: string[] | string
     if (session.kind === 'shell') {
+      // less (psql's pager, git, man) runs on the alternate screen: no scrollback, and the wheel
+      // becomes arrow keys, so selections vanish on scroll. -X keeps its output in the normal
+      // buffer; -F exits at once when it fits one screen; -R keeps colours. Only a default:
+      // a LESS the user already set wins.
+      if (!env.LESS) env.LESS = '-FRX'
       file = settings.shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/zsh')
       args = process.platform === 'win32' ? [] : ['-l']
     } else {
