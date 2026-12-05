@@ -211,6 +211,17 @@ export function stateForEvent(event: HookEvent): AttentionState | undefined {
   }
 }
 
+/**
+ * Claude's "waiting for your input" nudge, sent about a minute after it goes idle. After a
+ * finished turn it carries no question, so it must not turn a done session back into "needs you".
+ */
+export function isIdleNudge(event: HookEvent): boolean {
+  if (event.name !== 'Notification') return false
+  const type = String(event.payload.notification_type ?? event.payload.type ?? '')
+  if (type) return type === 'idle_prompt'
+  return String(event.payload.message ?? '').toLowerCase().includes('waiting for your input')
+}
+
 /** States that ask for the user's attention and should notify. */
 export function shouldNotify(state: AttentionState): boolean {
   return state === 'needs-you' || state === 'done'

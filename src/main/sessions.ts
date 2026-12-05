@@ -20,7 +20,7 @@ import { cmdShimCommandLine, getEnv, which } from './env'
 import { isInside } from './files'
 import { claudeProjectsDir, closestConversation, listHistory } from './history'
 import { currentBranch, diffFiles, fetchPr, findRepos, repoFor, toPosix } from './git'
-import { HookServer, isClaudeSessionId, shouldNotify, showsDialog, stateForEvent, type HookEvent } from './hooks'
+import { HookServer, isClaudeSessionId, isIdleNudge, shouldNotify, showsDialog, stateForEvent, type HookEvent } from './hooks'
 import { writePlugin } from './plugin'
 import { PtyManager } from './pty'
 import {
@@ -520,7 +520,8 @@ export class SessionManager {
       if (!s.claudeSessionIds.includes(claudeId)) s.claudeSessionIds.push(claudeId)
     }
     s.lastActivityAt = new Date().toISOString()
-    const next = stateForEvent(event)
+    let next = stateForEvent(event)
+    if (next === 'needs-you' && isIdleNudge(event) && (s.attentionState === 'done' || s.attentionState === 'idle')) next = undefined
     if (next && next !== s.attentionState) {
       const message = typeof event.payload.message === 'string' ? event.payload.message : undefined
       this.setState(s, next, message)
