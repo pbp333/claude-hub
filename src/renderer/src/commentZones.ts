@@ -34,6 +34,9 @@ function button(label: string, onClick: () => void, className = '') {
 
 function buildNode(spec: ZoneSpec): HTMLElement {
   const root = el('div', 'comment-zone')
+  // Keep clicks and presses inside the box from reaching the editor underneath.
+  for (const type of ['mousedown', 'pointerdown', 'click', 'dblclick', 'contextmenu'])
+    root.addEventListener(type, (e) => e.stopPropagation())
   const actions = el('div', 'comment-actions')
   if (spec.draft) {
     const box = el('textarea', 'comment-input')
@@ -77,7 +80,8 @@ export function addCommentZones(editor: monaco.editor.ICodeEditor, specs: ZoneSp
         afterLineNumber: spec.line,
         heightInPx: spec.draft ? 110 : 60,
         domNode: node,
-        suppressMouseDown: true
+        // false: Monaco leaves clicks in the box alone. true makes it grab focus and preventDefault them.
+        suppressMouseDown: false
       }
       const id = accessor.addZone(zone)
       ids.push(id)
