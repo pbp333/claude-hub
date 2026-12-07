@@ -1167,6 +1167,12 @@ pre.code {
   font-family: system-ui, sans-serif;
   font-size: 12px;
 }
+.comment-zone,
+.comment-input {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .comment-input {
   box-sizing: border-box;
   width: 100%;

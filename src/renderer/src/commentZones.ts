@@ -52,7 +52,8 @@ function buildNode(spec: ZoneSpec): HTMLElement {
       button('Cancel', spec.onCancel)
     )
     root.append(box, actions)
-    queueMicrotask(() => box.focus())
+    // The zone is attached to the page a frame later, so focus then (a microtask is too early).
+    requestAnimationFrame(() => requestAnimationFrame(() => box.focus()))
   } else {
     root.append(el('div', 'comment-text', spec.text))
     if (spec.sent) actions.append(el('span', 'comment-sent', 'Sent to Claude'))
