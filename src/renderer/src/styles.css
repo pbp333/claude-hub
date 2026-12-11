@@ -1167,6 +1167,10 @@ pre.code {
   font-family: system-ui, sans-serif;
   font-size: 12px;
 }
+.comment-zone {
+  /* Monaco draws .view-lines after .view-zones with no z-index, so it covers the box and eats every click. */
+  z-index: 10;
+}
 .comment-zone,
 .comment-input {
   pointer-events: auto;
