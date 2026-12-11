@@ -135,12 +135,17 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
         const previous = diff.getModel()
         // Own URI scheme, so these never collide with the editor's models of the same files.
         const uri = (side: string) => monaco.Uri.from({ scheme: 'walkthrough', path: `/${side}/${stop.file.path}` })
+        // The same file can be shown again (the effect re-runs, or the tab is restored), and a model's URI must be
+        // unique, so drop the old models before creating new ones.
+        diff.setModel(null)
+        previous?.original.dispose()
+        previous?.modified.dispose()
+        monaco.editor.getModel(uri('original'))?.dispose()
+        monaco.editor.getModel(uri('modified'))?.dispose()
         diff.setModel({
           original: monaco.editor.createModel(content.original, undefined, uri('original')),
           modified: monaco.editor.createModel(content.modified, undefined, uri('modified'))
         })
-        previous?.original.dispose()
-        previous?.modified.dispose()
         setDraft(undefined)
         setModelVersion((v) => v + 1)
         focus?.clear()
