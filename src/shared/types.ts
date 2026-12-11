@@ -11,8 +11,6 @@ export type AttentionState =
   | 'active'
   | 'quiet'
 
-export type SessionKind = 'claude' | 'shell'
-
 /** A workspace: the folder a window has open. Sessions start in it; it may hold several git repos. */
 export interface Project {
   id: string
@@ -85,7 +83,6 @@ export interface Session {
   /** The workspace this session belongs to. */
   projectId: string
   name: string
-  kind: SessionKind
   cwd: string
   repos: SessionRepo[]
   /** Claude's id for the conversation now running (changes on /clear); used for --resume. */
@@ -126,12 +123,13 @@ export interface Keybindings {
   quickOpen: string
   commandPalette: string
   toggleFileTree: string
+  toggleTerminal: string
   showHistory: string
   closeTab: string
 }
 
 export interface Settings {
-  /** Shell for plain-shell sessions. Empty = $SHELL on macOS, PowerShell on Windows. */
+  /** Shell for the bottom terminal. Empty = $SHELL on macOS, PowerShell on Windows. */
   shell: string
   /** "claude" (looked up on PATH) or a full path to the executable. */
   claudeCommand: string
@@ -174,7 +172,6 @@ export interface HubState {
 export interface NewSessionOptions {
   projectId: string
   name?: string
-  kind: SessionKind
   /** Optional steps to start with. */
   steps?: string[]
   /** Continue this Claude conversation (from History) instead of starting a new one. */
@@ -248,6 +245,7 @@ export type UiCommand =
   | { type: 'quickOpen' }
   | { type: 'commandPalette' }
   | { type: 'toggleFileTree' }
+  | { type: 'toggleTerminal' }
   | { type: 'showHistory' }
   | { type: 'openTranscript'; claudeSessionId: string; title: string }
   | { type: 'closeTab' }

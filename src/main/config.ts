@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
     quickOpen: 'CmdOrCtrl+P',
     commandPalette: 'CmdOrCtrl+Shift+P',
     toggleFileTree: 'CmdOrCtrl+B',
+    toggleTerminal: 'Ctrl+`',
     showHistory: 'CmdOrCtrl+Shift+H',
     closeTab: 'CmdOrCtrl+W'
   }

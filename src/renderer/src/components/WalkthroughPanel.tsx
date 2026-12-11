@@ -60,7 +60,7 @@ function toStops(files: DiffFile[], walkthrough?: Walkthrough): Stop[] {
 export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
   const { repo, source, walkthrough, sessionId } = params
   const session = useSession(sessionId)
-  const canSend = !!session?.running && session.kind === 'claude'
+  const canSend = !!session?.running
   const [comments, setComments] = useState<DiffComment[]>(params.comments ?? [])
   const [draft, setDraft] = useState<Draft>()
   // Bumped each time a file's models are set, so comment boxes are placed after them.

@@ -41,7 +41,7 @@ export function TerminalPanel({ params, api }: IDockviewPanelProps<{ sessionId: 
         <div className="terminal-exited">
           <span>Session exited.</span>
           <button onClick={() => window.hub.restartSession(session.id)}>
-            {session.kind === 'claude' && session.claudeSessionId ? 'Resume' : 'Start again'}
+            {session.claudeSessionId ? 'Resume' : 'Start again'}
           </button>
         </div>
       )}

@@ -27,6 +27,10 @@ export interface HubApi {
   ptyWrite(id: string, data: string): void
   ptyResize(id: string, cols: number, rows: number): void
   ptyBuffer(id: string): Promise<string>
+  /** Starts (or reuses) the workspace's bottom terminal shell; resolves to the id its pty calls use. */
+  openTerminal(projectId: string): Promise<string>
+  /** The bottom terminal's shell exited. */
+  onTerminalExit(cb: (id: string) => void): () => void
   onPtyData(cb: (id: string, data: string) => void): () => void
   listDir(dir: string): Promise<DirEntry[]>
   readFile(path: string): Promise<string>

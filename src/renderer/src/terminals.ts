@@ -3,7 +3,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type ILink } from '@xterm/xterm'
 import { findPathCandidates } from './filePaths'
-import { getSession, useUi } from './store'
+import { getProject, getSession, useUi } from './store'
 import { openFile } from './workspace'
 
 interface Entry {
@@ -158,25 +158,26 @@ async function provideFileLinks(
   y: number,
   callback: (links: ILink[] | undefined) => void
 ): Promise<void> {
-  const session = getSession(sessionId)
+  // The bottom terminal (id "term:<projectId>") runs in the workspace folder; sessions in theirs.
+  const cwd = sessionId.startsWith('term:') ? getProject()?.path : getSession(sessionId)?.cwd
   const text = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? ''
-  const matches = session ? findPathCandidates(text) : []
-  if (!session || !matches.length) return callback(undefined)
+  const matches = cwd ? findPathCandidates(text) : []
+  if (!cwd || !matches.length) return callback(undefined)
 
   const now = Date.now()
   const unknown = [...new Set(matches.map((m) => m.path))].filter((p) => {
-    const hit = resolved.get(`${session.cwd}\0${p}`)
+    const hit = resolved.get(`${cwd}\0${p}`)
     return !hit || now - hit.at > RESOLVE_TTL
   })
   if (unknown.length) {
-    const found = await window.hub.resolveLinks(session.cwd, unknown)
+    const found = await window.hub.resolveLinks(cwd, unknown)
     const byText = new Map(found.map((f) => [f.text, f.path]))
-    for (const p of unknown) resolved.set(`${session.cwd}\0${p}`, { path: byText.get(p), at: now })
+    for (const p of unknown) resolved.set(`${cwd}\0${p}`, { path: byText.get(p), at: now })
   }
 
   const links: ILink[] = []
   for (const m of matches) {
-    const path = resolved.get(`${session.cwd}\0${m.path}`)?.path
+    const path = resolved.get(`${cwd}\0${m.path}`)?.path
     if (!path) continue
     links.push({
       text: m.text,

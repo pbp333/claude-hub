@@ -234,7 +234,7 @@ function SessionRow({ hub, session: s, active, overlaps }: { hub: HubState; sess
       <span className={`dot ${s.attentionState}${s.unread ? ' unread' : ''}`} title={stateLabel(s)} />
       <div className="session-main">
         <div className="session-name">
-          <KindIcon kind={s.kind} />
+          <KindIcon />
           {s.name}
         </div>
         <div className={`session-sub${attentionKind(s) ? ` ${attentionKind(s)}` : ''}`}>{stateLabel(s)}</div>
@@ -278,17 +278,15 @@ function SessionRow({ hub, session: s, active, overlaps }: { hub: HubState; sess
             </div>
           </div>
         ) : (
-          s.kind === 'claude' && (
-            <button
-              className="add-steps"
-              onClick={(e) => {
-                e.stopPropagation()
-                useUi.getState().openDialog({ type: 'steps', sessionId: s.id })
-              }}
-            >
-              + steps
-            </button>
-          )
+          <button
+            className="add-steps"
+            onClick={(e) => {
+              e.stopPropagation()
+              useUi.getState().openDialog({ type: 'steps', sessionId: s.id })
+            }}
+          >
+            + steps
+          </button>
         )}
         {tags.length > 0 && (
           <div className="session-tags">
@@ -323,7 +321,7 @@ function SessionRow({ hub, session: s, active, overlaps }: { hub: HubState; sess
             openSession(s.id)
           }}
         >
-          {s.kind === 'claude' && s.claudeSessionId ? 'Resume' : 'Start'}
+          {s.claudeSessionId ? 'Resume' : 'Start'}
         </button>
       )}
       <button
@@ -340,13 +338,9 @@ function SessionRow({ hub, session: s, active, overlaps }: { hub: HubState; sess
   )
 }
 
-/** ✻ for a Claude session, >_ for a plain shell. */
-export function KindIcon({ kind }: { kind: Session['kind'] }) {
-  return kind === 'shell' ? (
-    <span className="kind-icon shell" title="Shell">
-      {'>_'}
-    </span>
-  ) : (
+/** ✻ marks a Claude session, on sidebar rows and tabs. */
+export function KindIcon() {
+  return (
     <span className="kind-icon claude" title="Claude">
       ✻
     </span>

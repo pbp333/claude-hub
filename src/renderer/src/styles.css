@@ -16,7 +16,6 @@
   --exited: #4a4a4a;
   /* Session kinds, kept clear of the status colours (red, amber, green, grey). */
   --kind-claude: #b48cf2;
-  --kind-shell: #4ea1f3;
   --git-m: #e2c08d;
   --git-a: #73c991;
   --git-d: #f14c4c;
@@ -119,6 +118,94 @@ kbd {
 .workspace {
   min-width: 0;
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-area {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- bottom terminal ---- */
+
+.status-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--bg-side);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+.status-btn:hover,
+.status-btn.on {
+  background: var(--bg-raised);
+}
+.status-icon {
+  font-family: Menlo, monospace;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.terminal-dock {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 80px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.terminal-dock-resize {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+.terminal-dock-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px 3px 12px;
+  background: var(--bg-side);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted, #8b8d98);
+}
+.terminal-dock-header button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+.terminal-dock-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .workspace .dv-dockview {
@@ -234,7 +321,7 @@ kbd {
   text-overflow: ellipsis;
 }
 
-/* Which kind of session: ✻ Claude (violet) or >_ shell (blue), on sidebar rows and tabs. */
+/* ✻ marks a Claude session (violet), on sidebar rows and tabs. */
 .kind-icon {
   flex: none;
   display: inline-block;
@@ -248,10 +335,6 @@ kbd {
 .kind-icon.claude {
   color: var(--kind-claude);
   font-size: 13px;
-}
-.kind-icon.shell {
-  color: var(--kind-shell);
-  letter-spacing: -1px;
 }
 .session-name .kind-icon {
   margin-right: 4px;

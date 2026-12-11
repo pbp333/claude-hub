@@ -12,6 +12,7 @@ import { Dialogs, goToNextNeedsYou } from './components/Dialogs'
 import { DiffPanel, EditorPanel } from './components/EditorPanel'
 import { FileTree } from './components/FileTree'
 import { KindIcon, Sidebar } from './components/Sidebar'
+import { TerminalDock } from './components/TerminalDock'
 import { TerminalPanel } from './components/TerminalPanel'
 import { TranscriptPanel } from './components/TranscriptPanel'
 import { WalkthroughPanel } from './components/WalkthroughPanel'
@@ -94,7 +95,7 @@ function Tab(props: IDockviewPanelHeaderProps) {
   return (
     <div className={`hub-tab${kind ? ` attention ${kind}` : ''}`} title={kind ? ATTENTION_LABEL[kind] : undefined}>
       {session && <span className={`dot ${session.attentionState}${session.unread ? ' unread' : ''}`} />}
-      {session && <KindIcon kind={session.kind} />}
+      {session && <KindIcon />}
       <DockviewDefaultTab {...props} closeActionOverride={() => window.hub.requestCloseSession(id)} />
     </div>
   )
@@ -111,6 +112,8 @@ function handleCommand(cmd: UiCommand): void {
       return ui.openDialog({ type: 'palette', mode: 'commands' })
     case 'toggleFileTree':
       return ui.toggleFileTree()
+    case 'toggleTerminal':
+      return ui.toggleTerminal()
     case 'showHistory':
       return ui.setSidebarTab(ui.sidebarTab === 'history' ? 'sessions' : 'history')
     case 'openTranscript':
@@ -186,6 +189,7 @@ export function App() {
       <Sidebar />
       <main className="workspace">
         {/* Keyed by workspace: opening another folder in this window starts a fresh layout. */}
+        <div className="dock-area">
         <DockviewReact
             key={project.id}
             components={components}
@@ -195,6 +199,8 @@ export function App() {
             defaultTabComponent={Tab}
             defaultRenderer="always"
           />
+        </div>
+        <TerminalDock key={project.id} projectId={project.id} />
       </main>
       {fileTreeVisible && <FileTree />}
       <Dialogs />

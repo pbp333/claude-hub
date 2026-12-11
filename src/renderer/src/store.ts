@@ -13,6 +13,8 @@ interface UiState {
   projectId?: string
   activeSessionId?: string
   fileTreeVisible: boolean
+  terminalVisible: boolean
+  terminalHeight: number
   dialog?: Dialog
   /** Session order as shown in the sidebar, for ⌘1…9 and "next that needs me". */
   sidebarOrder: string[]
@@ -22,22 +24,49 @@ interface UiState {
   setProject(projectId: string | undefined): void
   setActiveSession(id: string | undefined): void
   toggleFileTree(): void
+  toggleTerminal(): void
+  setTerminalVisible(visible: boolean): void
+  setTerminalHeight(height: number): void
   openDialog(dialog: Dialog | undefined): void
   setSidebarOrder(order: string[]): void
 }
 
+const HEIGHT_KEY = 'hub.terminalHeight'
+
+function loadTerminalHeight(): number {
+  try {
+    const n = Number(localStorage.getItem(HEIGHT_KEY))
+    if (n >= 80) return n
+  } catch {
+    // storage unavailable
+  }
+  return 280
+}
+
 export const useUi = create<UiState>((set) => ({
   fileTreeVisible: true,
+  terminalVisible: false,
+  terminalHeight: loadTerminalHeight(),
   sidebarOrder: [],
   sidebarTab: 'sessions',
   setSidebarTab: (sidebarTab) => set({ sidebarTab }),
   setHub: (hub) => set({ hub }),
-  setProject: (projectId) => set({ projectId, activeSessionId: undefined, dialog: undefined }),
+  setProject: (projectId) => set({ projectId, activeSessionId: undefined, dialog: undefined, terminalVisible: false }),
   setActiveSession: (id) => {
     window.hub.setActiveSession(id)
     set({ activeSessionId: id })
   },
   toggleFileTree: () => set((s) => ({ fileTreeVisible: !s.fileTreeVisible })),
+  toggleTerminal: () => set((s) => ({ terminalVisible: !s.terminalVisible })),
+  setTerminalVisible: (terminalVisible) => set({ terminalVisible }),
+  setTerminalHeight: (terminalHeight) => {
+    try {
+      localStorage.setItem(HEIGHT_KEY, String(terminalHeight))
+    } catch {
+      // storage unavailable: the height just isn't remembered
+    }
+    set({ terminalHeight })
+  },
   openDialog: (dialog) => set({ dialog }),
   setSidebarOrder: (sidebarOrder) => set({ sidebarOrder })
 }))

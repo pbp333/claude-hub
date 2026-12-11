@@ -135,6 +135,9 @@ const host = {
   ptyData(sessionId: string, data: string) {
     broadcast('pty-data', sessionId, data)
   },
+  terminalExited(id: string) {
+    broadcast('terminal-exit', id)
+  },
   notify(session: Session, body: string) {
     if (!manager.config.settings.notifications || !Notification.isSupported()) return
     const n = new Notification({ title: session.name, body, silent: false })
@@ -350,6 +353,7 @@ function buildMenu(): void {
       submenu: [
         item('Command Palette…', kb.commandPalette, { type: 'commandPalette' }),
         item('Toggle File Tree', kb.toggleFileTree, { type: 'toggleFileTree' }),
+        item('Toggle Terminal', kb.toggleTerminal, { type: 'toggleTerminal' }),
         item('History', kb.showHistory, { type: 'showHistory' }),
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -441,7 +445,7 @@ function sessionContextMenu(sessionId: string, hw: HubWindow): void {
 
 /**
  * Stops a session and archives it (History can resume it). Asks first only when that would
- * cut Claude off mid-turn, or stop a shell that is printing output right now.
+ * cut Claude off mid-turn.
  */
 async function closeSession(win: BrowserWindow, sessionId: string): Promise<void> {
   const s = manager.get(sessionId)
@@ -452,11 +456,8 @@ async function closeSession(win: BrowserWindow, sessionId: string): Promise<void
       buttons: ['Close', 'Cancel'],
       defaultId: 0,
       cancelId: 1,
-      message: `${s.kind === 'claude' ? 'Claude is still working in' : 'Something is still running in'} "${s.name}". Close it?`,
-      detail:
-        s.kind === 'claude'
-          ? 'The current turn stops. The conversation stays in History and can be resumed.'
-          : 'The running process will be stopped.'
+      message: `Claude is still working in "${s.name}". Close it?`,
+      detail: 'The current turn stops. The conversation stays in History and can be resumed.'
     })
     if (r.response !== 0) return
   }
@@ -567,11 +568,9 @@ function registerIpc(): void {
   on('new-window', () => show(createWindow()))
   handle('create-session', async (_e, opts) => {
     const o = (opts ?? {}) as Record<string, unknown>
-    const kind = o.kind === 'shell' ? 'shell' : 'claude'
     const session = await manager.create({
       projectId: str(o.projectId),
       name: o.name === undefined ? undefined : str(o.name, 200),
-      kind,
       steps: stepList(o.steps)
     } satisfies NewSessionOptions)
     return session.id
@@ -598,6 +597,7 @@ function registerIpc(): void {
   on('move-step', (_e, id, direction) => manager.moveStep(str(id), str(direction) === 'back' ? -1 : 1))
   on('go-to-step', (_e, id, index) => manager.goToStep(str(id), int(index)))
 
+  handle('open-terminal', (_e, projectId) => manager.openTerminal(str(projectId)))
   on('pty-write', (_e, id, data) => manager.write(str(id), str(data, 1024 * 1024)))
   on('pty-resize', (_e, id, cols, rows) => manager.resize(str(id), int(cols), int(rows)))
   handle('pty-buffer', (_e, id) => manager.buffer(str(id)))
@@ -739,13 +739,13 @@ function primeLocalNetworkAccess(): void {
 
 /** Dev aids for testing without clicking through the UI; see the README. Unpackaged builds only. */
 async function runDevAids(): Promise<void> {
-  // CLAUDE_HUB_DEMO="claude|shell:<folder>[:<steps>]" opens the folder and starts a session;
+  // CLAUDE_HUB_DEMO="claude:<folder>[:<steps>]" opens the folder and starts a session;
   // steps are a count ("5") or names separated by "|".
-  const demo = env('CLAUDE_HUB_DEMO')?.match(/^(claude|shell):([^:]+)(?::(.+))?$/)
+  const demo = env('CLAUDE_HUB_DEMO')?.match(/^claude:([^:]+)(?::(.+))?$/)
   if (demo) {
-    openFolderPath(demo[2], live()[0])
+    openFolderPath(demo[1], live()[0])
     const hw = live()[0]
-    const session = await manager.create({ projectId: hw.projectId!, kind: demo[1] as 'claude' | 'shell', steps: demo[3] ? parseStepsInput(demo[3].replace(/\|/g, '\n')) : undefined })
+    const session = await manager.create({ projectId: hw.projectId!, steps: demo[2] ? parseStepsInput(demo[2].replace(/\|/g, '\n')) : undefined })
     hw.win.webContents.once('did-finish-load', () => setTimeout(() => command({ type: 'focusSession', sessionId: session.id }, hw), 500))
     // CLAUDE_HUB_DEMO_OPEN="<path>:<line>" opens a file the way a terminal link click does.
     const open = env('CLAUDE_HUB_DEMO_OPEN')?.match(/^(.+):(\d+)$/)

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { parseStepsInput, stepName, stepsInputText } from '../../../shared/steps'
 import { needsAttention } from '../../../shared/tags'
-import type { DiffSource, SessionKind } from '../../../shared/types'
+import type { DiffSource } from '../../../shared/types'
 import { errorMessage } from '../errors'
 import { getSession, useProject, useSession, useUi } from '../store'
 import { closeActivePanel, openFile, openSession, openWalkthrough } from '../workspace'
@@ -35,7 +35,6 @@ export function Dialogs() {
 function NewSessionDialog({ onClose }: { onClose: () => void }) {
   const project = useProject()
   const [name, setName] = useState('')
-  const [kind, setKind] = useState<SessionKind>('claude')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -45,7 +44,7 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     let id: string
     try {
-      id = await window.hub.createSession({ projectId: project.id, name, kind })
+      id = await window.hub.createSession({ projectId: project.id, name })
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
@@ -66,14 +65,7 @@ function NewSessionDialog({ onClose }: { onClose: () => void }) {
         </p>
         <label>
           Name (optional)
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Defaults to "${kind} 1", "${kind} 2", …`} autoFocus />
-        </label>
-        <label>
-          Run
-          <select value={kind} onChange={(e) => setKind(e.target.value as SessionKind)}>
-            <option value="claude">Claude Code</option>
-            <option value="shell">Plain shell</option>
-          </select>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={'Defaults to "claude 1", "claude 2", …'} autoFocus />
         </label>
         {error && <div className="form-error">{error}</div>}
         <div className="actions">
@@ -208,6 +200,7 @@ export function commandItems(): PaletteItem[] {
     { label: 'New window', run: () => window.hub.newWindow() },
     { label: 'Go to next session that needs me', run: () => goToNextNeedsYou() },
     { label: 'Toggle file tree', run: () => ui.toggleFileTree() },
+    { label: 'Toggle terminal', run: () => ui.toggleTerminal() },
     { label: 'Close tab', run: () => closeActivePanel() },
     { label: 'Edit tags', detail: 'tags.json', run: editConfig('tags.json') },
     { label: 'Edit GitHub rules', detail: 'rules.json', run: editConfig('rules.json') },

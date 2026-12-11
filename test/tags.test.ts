@@ -12,7 +12,7 @@ const tags: Tag[] = [
 function session(over: Partial<Session> = {}): Session {
   const now = new Date().toISOString()
   return {
-    id: 's', projectId: 'p', name: 'S', kind: 'claude', cwd: '/x', attentionState: 'idle', unread: false,
+    id: 's', projectId: 'p', name: 'S', cwd: '/x', attentionState: 'idle', unread: false,
     hookSeen: true, running: true, tagIds: [], autoTags: [], stepHistory: [], createdAt: now, updatedAt: now, lastActivityAt: now,
     ...over
   }

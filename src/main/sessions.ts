@@ -39,6 +39,8 @@ import type { JsonStore } from './store'
 export interface Host {
   stateChanged(): void
   ptyData(sessionId: string, data: string): void
+  /** The bottom terminal's shell exited; its panel can close. */
+  terminalExited(id: string): void
   notify(session: Session, body: string): void
   /** True when the window is focused and this session's tab is the active one. */
   isViewing(sessionId: string): boolean
@@ -78,6 +80,8 @@ export class SessionManager {
   recentFolders: string[]
   readonly hooks: HookServer
   private ptys: PtyManager
+  /** Bottom-terminal shells, one per workspace (id "term:<projectId>"). Kept apart from sessions. */
+  private termPtys: PtyManager
   private runtime = new Map<string, Runtime>()
   private pollTimer?: NodeJS.Timeout
   private quitting = false
@@ -94,7 +98,11 @@ export class SessionManager {
     // A damaged state file is set aside (<file>.corrupt) rather than stopping the app from starting.
     this.projects = store.readState<Project[]>('projects.json', [], Array.isArray)
     this.recentFolders = store.readState<string[]>('recent.json', [], Array.isArray)
-    this.sessions = store.readState<Session[]>('sessions.json', [], Array.isArray).map(migrateSession)
+    this.sessions = store
+      .readState<Session[]>('sessions.json', [], Array.isArray)
+      // Plain-shell sessions no longer exist; the bottom terminal replaced them.
+      .filter((s) => (s as { kind?: string }).kind !== 'shell')
+      .map(migrateSession)
     this.hooks = new HookServer({
       onEvent: (e) => this.onHook(e),
       onTool: (key, name, args) => this.onStepTool(key, name, args)
@@ -102,6 +110,14 @@ export class SessionManager {
     this.ptys = new PtyManager(
       (id, data) => this.onPtyData(id, data),
       (id, code) => this.onPtyExit(id, code)
+    )
+    this.termPtys = new PtyManager(
+      (id, data) => this.host.ptyData(id, data),
+      (id) => {
+        if (this.quitting) return
+        this.termPtys.remove(id)
+        this.host.terminalExited(id)
+      }
     )
   }
 
@@ -183,8 +199,7 @@ export class SessionManager {
     const session: Session = {
       id: randomUUID(),
       projectId: project.id,
-      name: opts.name?.trim() || nextSessionName(opts.kind, open),
-      kind: opts.kind,
+      name: opts.name?.trim() || nextSessionName(open),
       cwd,
       repos: [],
       claudeSessionIds: [],
@@ -240,7 +255,6 @@ export class SessionManager {
     // claude --resume looks the conversation up by folder, so run where it was started.
     const session = await this.create({
       projectId,
-      kind: 'claude',
       name: title?.slice(0, 80),
       resumeClaudeSessionId: claudeSessionId,
       cwd
@@ -260,7 +274,6 @@ export class SessionManager {
    * own resume picker opens, searching for the name.
    */
   private async resume(s: Session): Promise<void> {
-    if (s.kind !== 'claude') return this.spawn(s, true)
     const project = this.project(s.projectId)
     let items: Awaited<ReturnType<typeof listHistory>> = []
     try {
@@ -317,8 +330,39 @@ export class SessionManager {
     })
   }
 
+  /**
+   * The workspace's bottom terminal: starts a login shell in the workspace folder unless one is
+   * already running. Returns the terminal's id, which the pty calls below accept like a session id.
+   */
+  openTerminal(projectId: string): string {
+    const project = this.project(projectId)
+    if (!project) throw new Error('No folder is open in this window')
+    const id = `term:${projectId}`
+    if (this.termPtys.has(id)) return id
+    if (!existsSync(project.path)) throw new Error(`Folder not found: ${project.path}`)
+    const env: NodeJS.ProcessEnv = { ...getEnv() }
+    // less (psql's pager, git, man) runs on the alternate screen: no scrollback, and the wheel
+    // becomes arrow keys, so selections vanish on scroll. -X keeps its output in the normal
+    // buffer. Added to any LESS already inherited (e.g. -R) instead of replacing it; -F exits
+    // at once when the output fits one screen.
+    const less = env.LESS ?? ''
+    if (!/(^|\s)-[a-zA-Z]*X/.test(less)) env.LESS = `${less} -FX`.trim()
+    const file = this.config.settings.shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/zsh')
+    this.termPtys.remove(id)
+    try {
+      this.termPtys.spawn(id, file, process.platform === 'win32' ? [] : ['-l'], project.path, env)
+    } catch (err) {
+      throw new Error(`Failed to start the terminal: ${(err as Error).message}`)
+    }
+    return id
+  }
+
+  private ptysFor(id: string): PtyManager {
+    return id.startsWith('term:') ? this.termPtys : this.ptys
+  }
+
   write(id: string, data: string): void {
-    this.ptys.write(id, data)
+    this.ptysFor(id).write(id, data)
     const rt = this.runtime.get(id)
     const s = this.get(id)
     if (rt?.awaitingUser && s) {
@@ -332,11 +376,11 @@ export class SessionManager {
   }
 
   resize(id: string, cols: number, rows: number): void {
-    this.ptys.resize(id, cols, rows)
+    this.ptysFor(id).resize(id, cols, rows)
   }
 
   buffer(id: string): string {
-    return this.ptys.buffer(id)
+    return this.ptysFor(id).buffer(id)
   }
 
   markRead(id: string): void {
@@ -350,6 +394,7 @@ export class SessionManager {
     clearInterval(this.pollTimer)
     this.store.flush('sessions.json', () => this.sessions)
     this.ptys.killAll()
+    this.termPtys.killAll()
     this.hooks.stop()
   }
 
@@ -369,59 +414,48 @@ export class SessionManager {
     }
     let file: string
     let args: string[] | string
-    if (session.kind === 'shell') {
-      // less (psql's pager, git, man) runs on the alternate screen: no scrollback, and the wheel
-      // becomes arrow keys, so selections vanish on scroll. -X keeps its output in the normal
-      // buffer. Added to any LESS already inherited (e.g. -R) instead of replacing it; -F exits
-      // at once when the output fits one screen.
-      const less = env.LESS ?? ''
-      if (!/(^|\s)-[a-zA-Z]*X/.test(less)) env.LESS = `${less} -FX`.trim()
-      file = settings.shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/zsh')
-      args = process.platform === 'win32' ? [] : ['-l']
+    const exe = which(settings.claudeCommand)
+    if (!exe) {
+      this.ptys.print(
+        session.id,
+        `\r\n\x1b[31mCould not find "${settings.claudeCommand}" on your PATH.\x1b[0m\r\n` +
+          'Install Claude Code, or set "claudeCommand" in settings.json to its full path.\r\n'
+      )
+      this.update(session.id, (s) => {
+        s.running = false
+        s.attentionState = 'exited'
+      })
+      return
+    }
+    const claudeArgs = [...settings.claudeArgs]
+    if (settings.hooksEnabled)
+      claudeArgs.push(
+        '--settings',
+        this.store.path('hub-hooks.json'),
+        '--mcp-config',
+        this.store.path('hub-mcp.json'),
+        '--plugin-dir',
+        this.store.path('claude-plugin')
+      )
+    if (resume && session.claudeSessionId && isClaudeSessionId(session.claudeSessionId))
+      claudeArgs.push('--resume', session.claudeSessionId)
+    else if (resume && searchName) {
+      // One "--resume=<name>" argument, so a name can't be read as another option.
+      const name = cleanArgName(searchName)
+      if (name) claudeArgs.push(`--resume=${name}`)
+    }
+    // Name Claude's conversation after the hub session (shown in /resume and the terminal title),
+    // unless the user's own claudeArgs already set one.
+    const displayName = cleanArgName(session.name)
+    if (displayName && !claudeArgs.some((a) => /^(-n|--name)(=|$)/.test(a)))
+      claudeArgs.push(`--name=${displayName}`)
+    // .cmd shims can't be spawned directly on Windows; cmd.exe gets one escaped command line.
+    if (/\.(cmd|bat)$/i.test(exe)) {
+      file = process.env.ComSpec || 'cmd.exe'
+      args = cmdShimCommandLine(exe, claudeArgs)
     } else {
-      const exe = which(settings.claudeCommand)
-      if (!exe) {
-        this.ptys.print(
-          session.id,
-          `\r\n\x1b[31mCould not find "${settings.claudeCommand}" on your PATH.\x1b[0m\r\n` +
-            'Install Claude Code, or set "claudeCommand" in settings.json to its full path.\r\n'
-        )
-        this.update(session.id, (s) => {
-          s.running = false
-          s.attentionState = 'exited'
-        })
-        return
-      }
-      const claudeArgs = [...settings.claudeArgs]
-      if (settings.hooksEnabled)
-        claudeArgs.push(
-          '--settings',
-          this.store.path('hub-hooks.json'),
-          '--mcp-config',
-          this.store.path('hub-mcp.json'),
-          '--plugin-dir',
-          this.store.path('claude-plugin')
-        )
-      if (resume && session.claudeSessionId && isClaudeSessionId(session.claudeSessionId))
-        claudeArgs.push('--resume', session.claudeSessionId)
-      else if (resume && searchName) {
-        // One "--resume=<name>" argument, so a name can't be read as another option.
-        const name = cleanArgName(searchName)
-        if (name) claudeArgs.push(`--resume=${name}`)
-      }
-      // Name Claude's conversation after the hub session (shown in /resume and the terminal title),
-      // unless the user's own claudeArgs already set one.
-      const displayName = cleanArgName(session.name)
-      if (displayName && !claudeArgs.some((a) => /^(-n|--name)(=|$)/.test(a)))
-        claudeArgs.push(`--name=${displayName}`)
-      // .cmd shims can't be spawned directly on Windows; cmd.exe gets one escaped command line.
-      if (/\.(cmd|bat)$/i.test(exe)) {
-        file = process.env.ComSpec || 'cmd.exe'
-        args = cmdShimCommandLine(exe, claudeArgs)
-      } else {
-        file = exe
-        args = claudeArgs
-      }
+      file = exe
+      args = claudeArgs
     }
     this.clearRuntime(session.id)
     const rt = this.rt(session.id)
@@ -450,7 +484,7 @@ export class SessionManager {
     rt.readyTimer = rt.readyDeadline = undefined
     const s = this.get(id)
     if (!s) return
-    if (s.kind === 'claude' && showsDialog(this.ptys.screenText(id))) {
+    if (showsDialog(this.ptys.screenText(id))) {
       // The session needs the user until they answer it.
       rt.awaitingUser = true
       this.setState(s, 'needs-you', 'Waiting for you to answer a prompt')
@@ -491,9 +525,9 @@ export class SessionManager {
     })
   }
 
-  /** Plain shells, and claude with hooks turned off, get state from terminal output instead of hooks. */
+  /** Claude with hooks turned off gets state from terminal output instead of hooks. */
   private usesFallback(s: Session): boolean {
-    return s.kind === 'shell' || (!this.config.settings.hooksEnabled && !s.hookSeen)
+    return !this.config.settings.hooksEnabled && !s.hookSeen
   }
 
   // ---- hook events -----------------------------------------------------
@@ -874,6 +908,7 @@ function migrateSession(raw: Session): Session {
     old.repos = old.branch ? [{ path: toPosix(old.cwd), name: basename(old.cwd), branch: old.branch, pr: old.pr }] : []
   }
   delete old.branch
+  delete (old as { kind?: string }).kind
   delete old.pr
   if (old.claudeSessionId && !isClaudeSessionId(old.claudeSessionId)) delete old.claudeSessionId
   if (!Array.isArray(old.claudeSessionIds)) old.claudeSessionIds = old.claudeSessionId ? [old.claudeSessionId] : []
