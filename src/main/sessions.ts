@@ -666,6 +666,14 @@ export class SessionManager {
         if (new RegExp(`(^|[\\s'"=/])(\\./)?${rel}(?=$|[\\s'"/;&|)])`).test(input.command)) found.add(repo)
       }
     }
+    // Only a finished file edit counts as "editing" a repo (drives the shared-repo warning in the sidebar).
+    if (event.name === 'PostToolUse' && typeof event.payload.tool_name === 'string' && EDIT_TOOLS.has(event.payload.tool_name)) {
+      const edited = repoFor(repos, absolute(input.file_path ?? input.notebook_path) ?? '')
+      if (edited && !(s.editedRepos ?? []).includes(edited)) {
+        s.editedRepos = [...(s.editedRepos ?? []), edited]
+        this.changed()
+      }
+    }
     let added = false
     for (const repo of found) {
       if (!this.get(s.id)) return
@@ -900,6 +908,9 @@ export class SessionManager {
   }
 }
 
+
+/** Claude tools that write files; a repo they touch counts as edited. */
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 
 /** Sessions saved before workspaces had one branch/PR for their own folder. */
 function migrateSession(raw: Session): Session {

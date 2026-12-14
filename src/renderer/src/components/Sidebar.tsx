@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { clampStep, progressLabel, stepName } from '../../../shared/steps'
 import { ATTENTION_LABEL, attentionKind, attentionRank, effectiveTags, needsAttention } from '../../../shared/tags'
+import { repoOverlaps } from '../../../shared/repoOverlaps'
 import type { AttentionState, HubState, Session } from '../../../shared/types'
 import { useProject, useUi } from '../store'
 import { HistoryList } from './History'
@@ -193,22 +194,6 @@ export function Sidebar() {
       )}
     </aside>
   )
-}
-
-/** For each running session, the other running sessions that have touched the same repos. */
-function repoOverlaps(sessions: Session[]): Map<string, string[]> {
-  const out = new Map<string, string[]>()
-  const running = sessions.filter((s) => s.running)
-  for (const s of running) {
-    const notes: string[] = []
-    for (const other of running) {
-      if (other.id === s.id) continue
-      const shared = s.repos.filter((r) => other.repos.some((o) => o.path === r.path)).map((r) => r.name)
-      if (shared.length) notes.push(`${shared.join(', ')} (also in "${other.name}")`)
-    }
-    if (notes.length) out.set(s.id, notes)
-  }
-  return out
 }
 
 /** The PR behind a GitHub tag: the first repo whose PR meets a rule that sets this tag. */

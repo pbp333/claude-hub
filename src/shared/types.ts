@@ -85,6 +85,8 @@ export interface Session {
   name: string
   cwd: string
   repos: SessionRepo[]
+  /** Paths of repos this session has written files in (a subset of `repos`); drives the shared-repo warning. */
+  editedRepos?: string[]
   /** Claude's id for the conversation now running (changes on /clear); used for --resume. */
   claudeSessionId?: string
   /** Every Claude conversation this session has had, oldest first, for the History tab. */
