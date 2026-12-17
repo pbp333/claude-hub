@@ -67,7 +67,7 @@ export const TOOLS = [
       properties: {
         title: { type: 'string', description: 'Short title, e.g. the PR or feature name' },
         summary: { type: 'string', description: 'Two or three sentences on what the whole change does and why' },
-        repo: { type: 'string', description: 'Repo folder name or path; needed only when the workspace has several repos' },
+        repo: { type: 'string', description: 'Repo folder name, or the absolute path of any git working tree (a sibling repo or a git worktree); needed when the workspace has several repos or the changes are in a repo outside it' },
         commit: { type: 'string', description: 'Show this one commit (sha or ref) against its parent' },
         base: { type: 'string', description: 'Show base..head, e.g. the target branch of a PR (head defaults to HEAD)' },
         head: { type: 'string', description: 'End of the range; with base' },

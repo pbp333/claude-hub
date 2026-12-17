@@ -1,5 +1,6 @@
 import { existsSync, type Dirent } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import type { DiffContent, DiffFile, DiffSource, DiffStatus, GitStatus, PrCondition, PrInfo } from '../shared/types'
 import { run as runCommand } from './env.ts'
 import { resolveInside } from './files.ts'
@@ -146,6 +147,19 @@ async function sides(repo: string, source: DiffSource): Promise<{ original: stri
   const head = await verifyRev(repo, source.head)
   const mb = await run('git', ['merge-base', base, head], repo, 10000)
   return { original: mb.ok && mb.stdout.trim() ? mb.stdout.trim() : base, modified: head }
+}
+
+/**
+ * The root of the git working tree at an absolute path, worktrees included (their .git is a file,
+ * so git is asked instead of reading it). Read-only. The error says what is wrong with the path.
+ */
+export async function resolveRepoRoot(path: string): Promise<string | { error: string }> {
+  if (!isAbsolute(path)) return { error: `Repo path "${path}" is not absolute.` }
+  if (!existsSync(path)) return { error: `Repo path "${path}" does not exist.` }
+  const r = await run('git', ['-C', path, 'rev-parse', '--show-toplevel'], path, 5000)
+  const root = r.ok ? r.stdout.trim() : ''
+  if (!root) return { error: `Repo path "${path}" is not a git repo.` }
+  return toPosix(root)
 }
 
 /** The branch a repo's work is normally merged into: origin's default, else main or master. */

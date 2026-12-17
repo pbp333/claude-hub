@@ -16,3 +16,7 @@ test('several comments go in one prompt, old-side ones say so', () => {
   assert.match(out, /^I have 2 comments on your changes in api\./)
   assert.match(out, /svc\/user\.ts:7 \(old version\)\nWas this needed\?/)
 })
+
+test('the repo path is named when given, so the agent knows where to edit', () => {
+  assert.match(formatComments([c({})], 'wt', '/work/repo-wt'), /^I have a comment on your changes in wt \(\/work\/repo-wt\)\.\n\nsvc\/user\.ts:42/)
+})

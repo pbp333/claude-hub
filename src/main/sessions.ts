@@ -19,7 +19,7 @@ import { CONFIG_FILES, loadConfig, type LoadedConfig } from './config'
 import { cmdShimCommandLine, getEnv, which } from './env'
 import { isInside } from './files'
 import { claudeProjectsDir, closestConversation, listHistory } from './history'
-import { currentBranch, diffFiles, fetchPr, findRepos, repoFor, toPosix } from './git'
+import { currentBranch, diffFiles, fetchPr, findRepos, repoFor, resolveRepoRoot, toPosix } from './git'
 import { HookServer, isClaudeSessionId, isIdleNudge, shouldNotify, showsDialog, stateForEvent, type HookEvent } from './hooks'
 import { writePlugin } from './plugin'
 import { PtyManager } from './pty'
@@ -597,14 +597,18 @@ export class SessionManager {
   /** The repo a walkthrough is about: the one named, else the session's only repo. */
   private async walkthroughRepo(s: Session, wanted: string | undefined): Promise<string | { error: string }> {
     const repos = await findRepos(s.cwd)
-    if (!repos.length) return { error: 'No git repo found in this workspace.' }
     const root = toPosix(s.cwd).replace(/\/$/, '')
     const label = (r: string) => (r === root ? basename(r) : r.slice(root.length + 1))
     if (wanted) {
       const w = toPosix(wanted).replace(/\/$/, '').replace(/^\.\//, '')
       const hit = repos.find((r) => r === w || label(r) === w || basename(r) === w)
-      return hit ?? { error: `Unknown repo "${wanted}". Repos here: ${repos.map(label).join(', ')}.` }
+      if (hit) return hit
+      // An absolute path to any git working tree (a sibling repo, a worktree) is read in place.
+      if (isAbsolute(wanted)) return resolveRepoRoot(wanted)
+      if (!repos.length) return { error: `Unknown repo "${wanted}". This workspace has no git repo; pass an absolute path.` }
+      return { error: `Unknown repo "${wanted}". Repos here: ${repos.map(label).join(', ')}.` }
     }
+    if (!repos.length) return { error: 'No git repo found in this workspace. Pass "repo" as an absolute path.' }
     if (repos.length === 1) return repos[0]
     const mine = s.repos.filter((r) => repos.includes(r.path))
     if (mine.length === 1) return mine[0].path
@@ -621,7 +625,7 @@ export class SessionManager {
     try {
       files = await diffFiles(repo, input.source)
     } catch (err) {
-      return { text: (err as Error).message, isError: true }
+      return { text: `${(err as Error).message} (in repo ${repo})`, isError: true }
     }
     if (!files.length) return { text: 'There are no changes to show for that diff.', isError: true }
     const { walkthrough, warnings } = buildWalkthrough(input, files, repo)

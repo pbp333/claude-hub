@@ -76,7 +76,10 @@ Arguments: "$ARGUMENTS".
   For "PR 123" or a PR URL, \`gh pr view 123 --json title,body,baseRefName,headRefName\` gives the target
   branch and the author's own description. The branch must be checked out.
 - Nothing given: the uncommitted changes if there are any, otherwise the last commit.
-- If the workspace holds several repos, pass \`repo\` (folder name).
+- If the workspace holds several repos, pass \`repo\` (folder name). An absolute path to any git working tree also works, including a git
+  worktree or a sibling repo outside the workspace (e.g. an additional working directory): use it when
+  the changes live there. \`base\` and \`commit\` are then resolved in that repo, and the user's comments
+  come back with the repo path.
 
 ## 2. Understand the change
 

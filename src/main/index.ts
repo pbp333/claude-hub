@@ -116,6 +116,7 @@ const host = {
   openWalkthrough(session: Session, walkthrough: Walkthrough): boolean {
     const hw = windowFor(session.projectId)
     if (!hw) return false
+    walkthroughRepos.add(walkthrough.repo)
     command({ type: 'openWalkthrough', sessionId: session.id, walkthrough }, hw)
     return true
   },
@@ -520,8 +521,13 @@ async function allowedPath(path: unknown): Promise<string> {
   return real
 }
 
+/** Git roots outside the workspace that a walkthrough opened; the UI may read their diffs, nothing else. */
+const walkthroughRepos = new Set<string>()
+
 /** A folder the UI may read that is the root of a git repo. */
 async function repoPath(path: unknown): Promise<string> {
+  // A repo outside the open folders that Claude named in set_walkthrough: git-read only (diff-files, diff-content).
+  if (typeof path === 'string' && walkthroughRepos.has(path)) return path
   const real = await allowedPath(path)
   if (!existsSync(`${real}/.git`)) throw new Error('not a git repo')
   return real

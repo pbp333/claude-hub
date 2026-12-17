@@ -235,7 +235,7 @@ export function WalkthroughPanel({ params, api }: IDockviewPanelProps<Params>) {
   /** Sends the comments to Claude as one prompt and marks them sent. */
   function send(list: DiffComment[]): void {
     if (!sessionId || !canSend || !list.length) return
-    sendToSession(sessionId, formatComments(list, fileName(repo)))
+    sendToSession(sessionId, formatComments(list, fileName(repo), repo))
     const ids = new Set(list.map((c) => c.id))
     const at = new Date().toISOString()
     setComments((all) => all.map((c) => (ids.has(c.id) ? { ...c, sentAt: at } : c)))

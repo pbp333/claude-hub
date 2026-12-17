@@ -71,3 +71,15 @@ test('the plugin ships the walkthrough skill', async () => {
   // The backticks of the template must come out as backticks, not as escapes.
   assert.ok(!skill.includes('\\`'))
 })
+
+test('the skill and tool tell Claude that repo may be an absolute path', async () => {
+  const { mkdtempSync, readFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { writePlugin } = await import('../src/main/plugin.ts')
+  const skill = readFileSync(join(writePlugin(mkdtempSync(join(tmpdir(), 'hub-plugin-'))), 'skills', 'walkthrough', 'SKILL.md'), 'utf8')
+  assert.match(skill, /absolute path to any git working tree/)
+  const repo = TOOLS.find((t) => t.name === 'set_walkthrough')!.inputSchema.properties.repo as { description: string }
+  assert.match(repo.description, /absolute path/)
+  assert.equal(parseWalkthroughArgs({ repo: '/a/b-wt', base: 'origin/master', stops: [{ file: 'x', note: '' }] }).repo, '/a/b-wt')
+})
